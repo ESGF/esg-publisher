@@ -141,7 +141,10 @@ class ESGSTACConverter:
 
         namespace = collection.lower()
 
+        
+        access_vals = []
         if "Globus" in dataset_doc.get("access"):
+            access_vals.append("Globus")
             for doc in json_data:
                 if doc.get("type") == "File":
                     urls = doc.get("url")
@@ -168,6 +171,7 @@ class ESGSTACConverter:
 
         size = 0
         if "HTTPServer" in dataset_doc.get("access"):
+            access_vals.append("HTTPServer")
             counter = 0
 
             for doc in json_data:
@@ -239,7 +243,9 @@ class ESGSTACConverter:
 
         dt_start = dataset_doc.get("datetime_start", None)
         dt_end = dataset_doc.get("datetime_end", None)
-        properties = {"size": size, "created": now, "updated": now, "retracted": False}
+        properties = {
+            "size": size, "created": now, "updated": now, "retracted": False,
+            "access": access_vals}
         if dt_start and dt_end:
             properties["datetime"] = None
             properties["start_datetime"] = dt_start
@@ -313,6 +319,7 @@ class ESGSTACConverter:
             self.publog.error(f"Collection {namespace} not configured")
             return None
 
+        properties["access"] = access_vals
         item = {
             "type": "Feature",
             "stac_version": "1.1.0",
@@ -365,6 +372,7 @@ class ESGSTACConverter:
             "properties": properties,
             "assets": assets,
         }
+
 
         if "citation_url" in dataset_doc:
             item["links"].append(self.citation_link_d(dataset_doc["citation_url"]))
