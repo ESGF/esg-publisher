@@ -262,6 +262,55 @@ class TestESGSTACConverter:
         assert "cmip6:variable_cf_standard_name" in properties
         assert properties["cmip6:variable_cf_standard_name"] == "air_pressure_at_mean_sea_level"
 
+    @pytest.mark.parametrize(
+        "project,namespace",
+        [("CMIP6Plus", "cmip6plus"), ("CORDEX-CMIP6", "cordex-cmip6")],
+    )
+    def test_convert_variable_remapping_other_namespaces(
+        self, project, namespace, cmip6_dataset_doc, cmip6_file_doc, monkeypatch
+    ):
+        """Remapping uses the item's own esgvoc project and property prefix."""
+        calls = []
+
+        class MockTerm:
+            units = "Pa"
+            standard_name = "air_pressure_at_mean_sea_level"
+
+        def mock_get_term(project_id, collection_id, term_id):
+            calls.append(project_id)
+            return MockTerm()
+
+        import esgvoc.api as ev
+        monkeypatch.setattr(ev, "get_term_in_collection", mock_get_term)
+
+        cmip6_dataset_doc["project"] = project
+        converter = ESGSTACConverter(
+            {"stac_api": "https://esgf-stac.llnl.gov/api", "cmip6_variable_remap": True}
+        )
+        item = converter.convert2stac([cmip6_dataset_doc, cmip6_file_doc])
+        properties = item["properties"]
+
+        assert calls == [namespace]
+        assert properties[f"{namespace}:variable_units"] == "Pa"
+        assert properties[f"{namespace}:variable_cf_standard_name"] == "air_pressure_at_mean_sea_level"
+        assert "cmip6:variable_units" not in properties
+
+    def test_convert_variable_remapping_skipped_for_cmip7(
+        self, mip_drs7_dataset_doc, cmip6_file_doc, monkeypatch
+    ):
+        """CMIP7 is compliance-checked, so remapping must not query esgvoc."""
+        def fail_get_term(**kwargs):
+            raise AssertionError("esgvoc should not be queried for cmip7")
+
+        import esgvoc.api as ev
+        monkeypatch.setattr(ev, "get_term_in_collection", fail_get_term)
+
+        converter = ESGSTACConverter(
+            {"stac_api": "https://esgf-stac.llnl.gov/api", "cmip6_variable_remap": True}
+        )
+        item = converter.convert2stac([mip_drs7_dataset_doc, cmip6_file_doc])
+        assert not any(k.endswith(":variable_units") for k in item["properties"])
+
     def test_convert_cmip6_variable_remapping_disabled(self, stac_config, cmip6_dataset_doc, cmip6_file_doc):
         """Test that remapping is disabled by default."""
         converter = ESGSTACConverter(stac_config)

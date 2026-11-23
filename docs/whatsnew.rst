@@ -12,6 +12,8 @@ v5.5.4
 
   * **Optional unpublish parameters** (PR #371): Made ``index_node`` and ``data_node`` optional in ``esgunpublish`` command. These parameters are no longer required when unpublishing datasets that have them embedded in the dataset ID.
 
+  * **Variable Metadata Remapping**: Optional ``cmip6_variable_remap`` setting in ``stac_config`` adds ``variable_units`` and ``variable_cf_standard_name`` from esgvoc for CMIP6, CMIP6Plus and CORDEX-CMIP6 items. See ``esgpublish`` documentation.
+
 * **Bug Fixes**:
 
   * **CLI Import Error**: Fixed ``ImportError: cannot import name 'pa_version_under14p0'`` that caused all ``esg*`` commands to crash. Removed deprecated pandas import that was removed in newer pandas versions (PR #368).
