@@ -56,7 +56,7 @@ if [ "$PYPROJECT_VERSION" != "$VERSION" ]; then
     warning "pyproject.toml has version $PYPROJECT_VERSION, but releasing $VERSION"
     read -p "Update pyproject.toml to $VERSION? (y/N): " UPDATE
     if [[ "$UPDATE" =~ ^[Yy]$ ]]; then
-        sed -i.bak "s/version = \".*\"/version = \"$VERSION\"/" pyproject.toml
+        sed -i.bak "s/^version = \".*\"/version = \"$VERSION\"/" pyproject.toml
         rm pyproject.toml.bak
         git add pyproject.toml
         git commit -m "Bump version to $VERSION"
@@ -117,14 +117,17 @@ conda install -c conda-forge esgcet=${VERSION}
 
 EOF
 
-# Extract highlights from whatsnew.rst (first few bullet points)
-awk '/^v'${VERSION//./\\.}'$/,/^v[0-9]/ {
-    if (/^\* \*\*/) {
-        print "- " substr($0, 3);
-        count++;
-        if (count >= 5) exit;
-    }
-}' docs/whatsnew.rst >> "$RELEASE_NOTES_FILE"
+# Extract the section for this version from whatsnew.rst: the sub-bullet
+# entries (bold titles) under the version heading, up to the next version.
+awk -v ver="v${VERSION}" '
+    $0 == ver { found = 1; next }
+    found && /^v[0-9]/ { exit }
+    found && /^  \* \*\*/ { print "-" substr($0, 4) }
+' docs/whatsnew.rst >> "$RELEASE_NOTES_FILE"
+
+if ! grep -q '^- ' "$RELEASE_NOTES_FILE"; then
+    error "No release notes found for v${VERSION} in docs/whatsnew.rst. Add a section first."
+fi
 
 success "Release notes saved to $RELEASE_NOTES_FILE"
 cat "$RELEASE_NOTES_FILE"
