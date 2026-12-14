@@ -5,19 +5,18 @@ from typing import Any
 import esgcet.util.logger as logger
 import requests
 from esgcet import __version__
+from esgcet.util.egi_oauth2_device_flow import EGIConf, OAuthDeviceFlowPKCE
 from esgcet.util.settings import *
 from globus_sdk import (
     BaseClient,
+    GlobusError,
     GroupsClient,
     NativeAppAuthClient,
-    RefreshTokenAuthorizer,
-    GlobusError,
     NetworkError,
+    RefreshTokenAuthorizer,
 )
 from globus_sdk.scopes import GroupsScopes
 from globus_sdk.token_storage import JSONTokenStorage
-
-from esgcet.util.egi_oauth2_device_flow import EGIConf, OAuthDeviceFlowPKCE
 
 log = logger.ESGPubLogger()
 
@@ -81,12 +80,8 @@ class GlobusTransactionClient:
             response = self._do_login_flow()
             token_storage.store_token_response(response)
 
-        self.groups_tokens = token_storage.get_token_data(
-            GroupsClient.resource_server
-        )
-        self.transaction_tokens = token_storage.get_token_data(
-            self.trans_client_id
-        )
+        self.groups_tokens = token_storage.get_token_data(GroupsClient.resource_server)
+        self.transaction_tokens = token_storage.get_token_data(self.trans_client_id)
 
         if not self.groups_tokens or not self.transaction_tokens:
             response = self._do_login_flow()
@@ -94,9 +89,7 @@ class GlobusTransactionClient:
             self.groups_tokens = token_storage.get_token_data(
                 GroupsClient.resource_server
             )
-            self.transaction_tokens = token_storage.get_token_data(
-                self.trans_client_id
-            )
+            self.transaction_tokens = token_storage.get_token_data(self.trans_client_id)
 
         groups_authorizer = RefreshTokenAuthorizer(
             self.groups_tokens.refresh_token,
@@ -172,7 +165,9 @@ class GlobusTransactionClient:
             return
         try:
             resp = self.transaction_client.patch(
-                f"/collections/{collection}/items/{item_id}", headers=headers, data=entry
+                f"/collections/{collection}/items/{item_id}",
+                headers=headers,
+                data=entry,
             )
             self.publog.info(f"STAC Transaction API: {resp.text}")
         except NetworkError as e:
@@ -197,34 +192,30 @@ class EGITransactionClient:
         silent = args.get("silent", False)
         self.publog = log.return_logger("STAC Client", silent, verbose)
 
-        stac_api_overr = args.get("stac_api", None)
-        if stac_api_overr:
-            self.stac_api = stac_api_overr
-            self.egi_conf = EGIConf(verify=False)
-            self.auth = None
-        else:
-            self.stac_config = args.get("stac_config", None)
-            if not self.stac_config:
-                self.publog.exception("STAC client not configured")
-                exit(1)
+        self.stac_api = args.get("stac_api", "https://discovery.east.esgf.io")
+        self.stac_config = args.get("stac_config", {})
 
-            transaction_api = self.stac_config.get("stac_transaction_api", {})
-            self.egi_conf = EGIConf(**transaction_api)
-            self.stac_api = self.egi_conf.base_url
+        if not self.stac_config:
+            self.publog.warning("STAC client not configured using default")
 
-            token_storage_file = self.stac_config.get(
-                "token_storage_file", TOKEN_STORAGE_FILE
-            )
+        self.stac_api = self.stac_config.get("stac_api", self.stac_api)
 
-            self.auth = OAuthDeviceFlowPKCE(
-                client_id=self.egi_conf.client_id,
-                client_secret=self.egi_conf.client_secret,
-                device_endpoint=self.egi_conf.device_endpoint,
-                token_endpoint=self.egi_conf.token_endpoint,
-                scope_endpoint=self.egi_conf.scope_endpoint,
-                resource=self.stac_api,
-                refresh_file=os.path.expanduser(token_storage_file),
-            )
+        transaction_api = self.stac_config.get("stac_transaction_api", {})
+        self.egi_conf = EGIConf(**transaction_api)
+
+        token_storage_file = self.stac_config.get(
+            "token_storage_file", TOKEN_STORAGE_FILE
+        )
+
+        self.auth = OAuthDeviceFlowPKCE(
+            client_id=self.egi_conf.client_id,
+            client_secret=self.egi_conf.client_secret,
+            device_endpoint=self.egi_conf.device_endpoint,
+            token_endpoint=self.egi_conf.token_endpoint,
+            scope_endpoint=self.egi_conf.scope_endpoint,
+            data_node=args.get("data_node"),
+            refresh_file=os.path.expanduser(token_storage_file),
+        )
 
     def publish(self, entry: dict[str, Any]) -> None:
         """Publish an item to the EGI authenticated STAC endpoint.
@@ -247,7 +238,7 @@ class EGITransactionClient:
 
         try:
             response = requests.post(
-                f"{self.stac_api}/collections/{collection}/items",
+                f"{self.egi_conf.base_url}/collections/{collection}/items",
                 headers=headers,
                 json=entry,
                 auth=self.auth,
@@ -285,7 +276,7 @@ class EGITransactionClient:
 
         try:
             response = requests.patch(
-                f"{self.stac_api}/collections/{collection}/items/{item_id}",
+                f"{self.egi_conf.base_url}/collections/{collection}/items/{item_id}",
                 headers=headers,
                 json=entry,
                 auth=self.auth,
@@ -312,8 +303,6 @@ def getTransactionClient(stac_config):
     sc = stac_config.get("stac_client", {})
 
     if "globus" in sc.get("redirect_uri", ""):
-        auth = "Globus"
-    else:
-        auth = "EGI"
-    res = EGITransactionClient if auth == "EGI" else GlobusTransactionClient
-    return res
+        return GlobusTransactionClient
+
+    return EGITransactionClient
