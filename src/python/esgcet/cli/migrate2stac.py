@@ -53,15 +53,19 @@ def esgf15(
     csv_filename = f"{project.value}_{institution_id}_{data_node}_{drs_method}.csv"
     con_log = ProcessLog(csv_filename)
 
-    if pathlib.Path(dataset_file).exists():
+    if dataset_file and pathlib.Path(dataset_file).exists():
         dataset_file = str(pathlib.Path(dataset_file).resolve())
         print(
             f"Dataset will be read from: {dataset_file}. \n"
             f"{project}, {data_node} {institution_id} just used to verify the datasets"
         )
     else:
-        dataset_file = None
-        print ("Normal Query")
+        if dataset_file:
+            raise ValueError(f"cannot find the {dataset_file}")
+        else:
+            dataset_file = None
+            print ("Normal Query")
+        
 
     if n_workers <= 0:
         esgf_migrate_serial(
