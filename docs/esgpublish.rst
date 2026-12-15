@@ -9,46 +9,16 @@ Usage
 
 ``esgpublish`` is used with the following syntax::
 
-        esgpublish --map <mapfile>
+        esgpublish --map <mapfile> --config <configfile>
 
-The mapfile (``--map``) is the only truly *required* argument, as others are typically supplied through the config file.
+The mapfile (``--map``) is the only argument that is truly *required* as others are typically supplied through the config file, which itself can either be an argument or sourced from the environment.
 You can also use ``--help`` to see all available options::
 
         $ esgpublish --help
-            usage: esgpublish [-h] [--test] [--set-replica] [--no-replica]
-                           [--json JSON] [--data-node DATA_NODE]
-                           [--index-node INDEX_NODE] [--certificate CERT]
-                           [--project PROJ] [--cmor-tables CMOR_PATH]
-                           [--autocurator AUTOCURATOR_PATH] --map MAP [MAP ...]
-                           [--config CFG] [--silent] [--verbose] [--verify]
-                           [--version] [--xarray] [--stac-api STAC_API]
-                           [--no-xarray] [--dry-run] [--save-stac]
-
-            Publish data sets to ESGF databases.
-
-        Key arguments:
-          --map MAP             Required. Mapfile, file containing list of mapfiles, or directory.
-          --project PROJ        Set/override the project for DRS and feature selection.
-          --config CFG          Path to yaml config file (default: ~/.esg/esg.yaml or $ESG_CONFIG_FILE).
-          --xarray              Use Xarray to extract metadata (default, overrides autocurator).
-          --no-xarray           Bypass Xarray for fast metadata-only scanning (see below).
-          --dry-run             Scan and validate without publishing to index APIs (see below).
-          --save-stac           Save STAC items as JSON files in current directory (see below).
-          --stac-api STAC_API   Override STAC API endpoint (typically set in config file stac_config).
-          --test                PID registration test mode (recommended unless doing production).
-          --set-replica         Enable replica publication.
-          --data-node DATA_NODE Specify data node.
-          --index-node INDEX_NODE  Specify index node (legacy Solr).
-          --certificate CERT    Certificate file in .pem form for authentication.
-          --silent              Enable silent mode.
-          --verbose             Enable verbose (debug) mode.
-          --verify              Toggle certificate verification (default: off for self-signed support).
-
-.. note::
-    The ``--stac-api`` flag is primarily for testing or quick overrides. For production use, configure the STAC API endpoint in the ``stac_config`` section of your ``esg.yaml`` configuration file. See :ref:`esglogin` and the installation documentation for proper STAC configuration.
 
 This command can handle a singular mapfile passed to it, a file containing a list of mapfiles (with full paths), a directory of mapfiles, or a directory of lists of mapfiles.
 You do not need to specify how you are passing mapfiles, but all of them must be for the same project in order for them to be published with the correct metadata.
+
 If optional command line arguments are used, they will override anything set in the config file.
 NOTE: If, in your config file, you have specified a directory for ``autocurator`` rather than the default command, ie you are using a different ``autocurator`` than the one installed using conda, you must run the following command prior to running ``esgpublish``::
 

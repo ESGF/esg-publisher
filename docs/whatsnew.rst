@@ -1,6 +1,13 @@
 Release Notes
 =============
 
+v6.0.0
+------
+
+* **Publisher**
+
+  * **Total Rewrite**: The publisher tool has been completely rewritten with STAC and esgvoc in mind.
+
 v5.5.4
 ------
 

@@ -26,15 +26,12 @@ If you have conda or mamba on a Linux system you can install the publisher wih t
    install
    autocurator
    cmor
+   configuration
    esglogin
-   esgmigrate
    esgpublish
    esgadd
-   esgmapconv
-   esgmkpubrec
    esgpidcitepub
    esgupdate
-   esgindexpub
    esgunpublish
    notebooks
    troubleshooting

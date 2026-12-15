@@ -40,18 +40,6 @@ Starting with ``v5.2.0`` the ESGF Publisher uses a .yaml file for configuration.
 
 The ``--config`` command-line argument lets you set a configuration file of your choosing other than the default location.
 
-**New in v5.5.0**: You can also set the ``ESG_CONFIG_FILE`` environment variable to specify a configuration file path. This is particularly useful for:
-
- * Automated testing environments
- * CI/CD pipelines
- * Container deployments
- * Managing multiple configurations
-
-Example usage::
-
-   export ESG_CONFIG_FILE=/path/to/custom/esg.yaml
-   esgpublish --map mydata.map
-
 The priority order for configuration file selection is:
 
  1. ``--config`` command-line argument (highest priority)
