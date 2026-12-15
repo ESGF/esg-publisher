@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "esgcet"
-version = "5.5.4"
+version = "6.0.0"
 description = "ESGCET publication package"
 readme = "README.md"
 authors = [
@@ -54,11 +54,13 @@ dev = [
 ]
 
 [project.scripts]
+
+# v6 Updated
+esgpublish = "esgcet.cli.esgpublish:main"
+
 esgpidcitepub = "esgcet.cli.esgpidcitepub:main"
 esgmkpubrec = "esgcet.cli.esgmkpubrec:main"
 esgindexpub = "esgcet.cli.esgindexpub:main"
-esgpublish = "esgcet.pub_internal:main"
-esgvocpublish = "esgcet.cli.esgvocpublish:main"
 esgupdate = "esgcet.cli.esgupdate:main"
 esgmapconv = "esgcet.cli.esgmapconv:main"
 esgunpublish = "esgcet.cli.esgunpublish:main"
@@ -74,3 +76,6 @@ package-dir = {"" = "src/python"}
 
 [tool.setuptools.packages.find]
 where = ["src/python"]
+
+[tool.uv]
+exclude-newer = "7 days"
