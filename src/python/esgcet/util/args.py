@@ -9,6 +9,22 @@ import yaml
 log = logger.ESGPubLogger()
 publog = log.return_logger('Settings')
 
+def load_config(config_path):
+    """
+    Load the configuration file from specified path
+    config_path : string  config file path cannot be empty
+    """
+    config_file = None
+    try:
+        config_file = open(config_path, 'r')  # or "a+", whatever you need
+    except IOError:
+        publog.error("Could not open file, please provide correct path to yaml config file.")
+        quit(1)
+
+    with config_file as fd:
+        conf = yaml.load(fd, Loader=yaml.SafeLoader)
+    return conf
+
 
 
 class PublisherArgs:

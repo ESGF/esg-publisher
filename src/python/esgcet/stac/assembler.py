@@ -1,7 +1,9 @@
 import esgvoc.api as ev
-from xnetcdf import Dataset
+
+from esgcet.extractors import esg_xnet
+
 from esgcet.util.mapfile import ESGPubMapConv
-from esgcet.vocab.client import EGITransactionClient
+from esgcet.auth import EGITransactionClient
 from datetime import datetime
 import json
 import yaml
@@ -10,7 +12,6 @@ import re
 import uuid
 
 from esgcet.util import logger
-from esgcet.vocab.extractors import get_geo
 
 log = logger.ESGPubLogger()
 
@@ -18,6 +19,10 @@ DEBUG=True
 
 def check_url(url: str) -> bool:
     resp = requests.get(url)
+    return str(resp.status_code) == '200'
+
+def stac_exists(did: str, collection: str, stac_api: str) -> bool:
+    resp = requests.get(f'{stac_api}/collections/{collection}/items/{did}')
     return str(resp.status_code) == '200'
 
 
@@ -317,6 +322,9 @@ class ESGVocabMapper:
 
     def _extract_array(self, value: str) -> list:
 
+        if value is None:
+            return []
+
         if ' ' not in value and ';' not in value:
             return [value]
 
@@ -333,35 +341,46 @@ class ESGVocabMapper:
         value = None
         is_array = (catalog_field.value_type == 'string_array')
 
+        if catalog_field.catalog_field_name in self.overrides:
+            value = self.overrides.get(catalog_field.catalog_field_name)
+            self.publog.warning(
+                f'Using user-provided override value "{value}" '
+                f'for property "{catalog_field.catalog_field_name}"'
+            )
+            self.validate_term(self.project, valuelabel.source_collection, value, 'Override', is_array=is_array)
+            if is_array:
+                value = self._extract_array(value)
+
         # NetCDF attributes using the same source collection
         # Catalog fields extracted by matching names.
-        if len(netcdf_extract) > 1:
+        if value is None:
             ext = [e for e in netcdf_extract if e == catalog_field.catalog_field_name]
-            param = self._extract_from_source(ext, valuelabel.source_collection, "NetCDF Attributes", is_array=is_array)
-            self.publog.debug(
-                f'Catalog field "{catalog_field.catalog_field_name}" '
-                f'extracted value "{param}" from netcdf')
+            if len(ext) > 0:
+                value = self._extract_from_source(ext, valuelabel.source_collection, "NetCDF Attributes", is_array=is_array)
+                self.publog.debug(
+                    f'Catalog field "{catalog_field.catalog_field_name}" '
+                    f'extracted value "{value}" from netcdf')
 
-        if param is None:
+        if value is None:
             fp_extract = catalog_field.catalog_field_name
             if catalog_field.key is not None:
                 fp_extract = valuelabel.source_collection
 
-            param = self._extract_from_source([fp_extract], fp_extract, "File/Dir Structure", is_array=is_array)
+            value = self._extract_from_source([fp_extract], fp_extract, "File/Dir Structure", is_array=is_array)
             self.publog.debug(
                 f'Catalog field "{fp_extract}" '
-                f'extracted value "{param}" from file/dir')
+                f'extracted value "{value}" from file/dir')
 
-        if param is None:
+        if catalog_field.key is not None:
+            term = None
+            if value is not None:
+                term = ev.get_term_in_collection(
+                    project_id=self.project,
+                    collection_id=valuelabel.source_collection,
+                    term_id=value.lower()
+                )
+            # Discard value in favour of keyed term
             value = None
-        elif catalog_field.key is None:
-            value = param
-        else:
-            term = ev.get_term_in_collection(
-                project_id=self.project,
-                collection_id=valuelabel.source_collection,
-                term_id=param.lower()
-            )
             if term:
                 value = getattr(term, catalog_field.key, None)
                 self.publog.debug(
@@ -369,24 +388,14 @@ class ESGVocabMapper:
                     f'extracted value "{value}" from CV {catalog_field.key}')
 
         if value is None:
-            if catalog_field.required:
-
-                if catalog_field.catalog_field_name in self.overrides:
-                    value = self.overrides.get(catalog_field.catalog_field_name)
-                    self.publog.warning(
-                        f'Using user-provided override value "{value}" '
-                        f'for property "{catalog_field.catalog_field_name}"'
-                    )
-                else:
-
-                    value = 'MISSING'
-                    self.publog.error(
-                        f'Property {catalog_field.catalog_field_name} could not be sourced'
-                        ' where it is required.'
-                    )
-
-        if value is None:
-            return None
+            if catalog_field.required and catalog_field.catalog_field_name != 'pid':
+                value = 'undefined'
+                self.publog.error(
+                    f'Property {catalog_field.catalog_field_name} could not be sourced'
+                    ' where it is required.'
+                )
+            else:
+                return None
 
         # Handle arrayed/non-arrayed properties
         if 'array' not in catalog_field.value_type and isinstance(value, list):
@@ -411,6 +420,8 @@ class ESGVocabMapper:
         # Handle validating array-based terms
         if is_array:
             value = self._extract_array(term)
+            if len(value) == 0:
+                self.publog.error(f'No values obtained for "{source}", term was "{term}", extracted via {extract}')
             for v in value:
                 self.validate_term(project, source, v, extract, is_array=False)
             return value
@@ -541,7 +552,7 @@ class ESGVocabMapper:
             print('---------------------')
             print()
 
-class ESGNetcdfAssembler:
+class ESGSTACAssembler:
 
     def __init__(
             self, 
@@ -573,8 +584,12 @@ class ESGNetcdfAssembler:
         self.save_stac = save_stac
         self.dry_run = dry_run
 
+        self.allow_push = True
+
         self.config['verbose'] = verbose or self.config.get('verbose')
         self.config['silent'] = silent or self.config.get('silent')
+
+        self.supplementary_links = [v for v in self.config.get('supplementary_links',{}).values()]
 
         self.publog = log.return_logger("ESGNetcdfAssembler", 
             **{
@@ -607,6 +622,24 @@ class ESGNetcdfAssembler:
         self.overrides  = self.config.get('overrides') or {}
         self.exclusions = self.config.get('exclusions') or []
 
+        # Handle file-based overrides
+        self.file_overrides = {
+            k.split(':')[1]: self.overrides.pop(k)
+            for k in self.overrides.keys() if 'file:' in k
+        }
+
+        # Handle file-based exclusions
+        file_exclusions = []
+        data_exclusions = []
+        for k in self.exclusions:
+            if 'file:' in k:
+                file_exclusions.append(k.split(':')[1])
+            else:
+                data_exclusions.append(k)
+
+        self.file_exclusions = file_exclusions
+        self.exclusions = data_exclusions
+
         self.geo = {}
 
         if not ev.get_project(project_id=self.project):
@@ -627,6 +660,8 @@ class ESGNetcdfAssembler:
         self.mapfileinfo = mapconv.parse_map_arr()
 
         self.ncattrs = {}
+
+        self.extractor_type = 'xnetcdf'
 
     def _pid(self, dataset_id: str):
 
@@ -680,9 +715,13 @@ class ESGNetcdfAssembler:
 
     def geo_info_for_file(self, file):
 
-        with Dataset(file) as ds:
-            record = get_geo(ds, self.publog)
-
+        match self.extractor_type:
+            case 'xnetcdf':
+                record = esg_xnet.get_geo(file, log=self.publog)
+            case _:
+                raise ValueError(
+                    f'Unrecognised extractor type: {self.extractor_type}')
+            
         # Combine spatial information
         for d in ['west_degrees','south_degrees']:
             if d in record:
@@ -787,7 +826,23 @@ class ESGNetcdfAssembler:
 
         for f in ev_project.catalog_specs.file_properties:
             flabel = f.source_collection
-            properties[f'{self.project}:{flabel}'] = self.ncattrs[file].get(flabel,None)
+
+            value = self.ncattrs[file].get(flabel,None)
+
+            # Tracking ID can only be bypassed by excluding the invalid tracking ID.
+            if flabel in self.file_exclusions:
+                self.publog.warning(f'User-defined exclusion of "{flabel}" from each file')
+            elif flabel in self.file_overrides:
+                value = self.file_overrides[flabel]
+                self.publog.warning(
+                    f'Using user-defined override of "{value}" '
+                    f'for "{flabel}" from each file')
+            elif flabel == 'tracking_id':
+                if not value.startswith(f'hdl:{self.pid_prefix}'):
+                    self.allow_push = False
+                    self.publog.error(f'Invalid tracking_id "{value}" - publishing blocked')
+                    
+            properties[f'{self.project}:{flabel}'] = value
 
         return file.split('/')[-1], properties
 
@@ -818,7 +873,8 @@ class ESGNetcdfAssembler:
                     f'Could not source link info for {l.title} - '
                     'please provide additional link info.'
                 )
-        return add_links
+
+        return add_links + self.supplementary_links
 
     def match_title(self, id):
         """
@@ -846,8 +902,10 @@ class ESGNetcdfAssembler:
         self.ncattrs = {}
         for file in self.mapfileinfo:
             f = file['file']
-            with Dataset(f) as ds:
-                self.ncattrs[f] = ds.attrs
+
+            match self.extractor_type:
+                case 'xnetcdf':
+                    self.ncattrs[f] = esg_xnet.get_attrs(f)
 
         example_file = self.mapfileinfo[0]['file']
         evm = ESGVocabMapper(
@@ -961,9 +1019,55 @@ class ESGNetcdfAssembler:
             "assets":assets
         }
 
+    def _create_patch(self, record: dict):
+        """
+        Turn the item record into a patch request
+        """
+
+        resp = requests.get(f'{self.stac_api}/collections/{record["collection"]}/items/{record["id"]}').json()
+
+        def recursive_check(elementA, elementB, keyhist):
+
+            diffs = []
+            for key in elementA.keys():
+                if isinstance(elementA[key],dict):
+                    diffs += recursive_check(elementA[key], elementB[key], keyhist + '/' + key)
+                    continue
+
+                if json.dumps({'a':elementA[key]}) != json.dumps({'a':elementB[key]}):
+                    diffs.append(
+                        {
+                            'op':'replace',
+                            'path':keyhist + '/' + key,
+                            'value':elementA[key]
+                        }
+                    )
+            return diffs
+
+        diffs = recursive_check(record, resp, '')
+        return {
+            'id': record['id'],
+            'collection': record['collection'],
+            'patch': [d for d in diffs if 'created' not in d['path'] and 'links' not in d['path']]
+        }
+
+        
     def publish_stac_record(self):
 
         rec = self.get_stac_record()
+
+        patch = False
+        if stac_exists(rec["id"], rec["collection"], self.stac_api):
+            rec = self._create_patch(rec)
+            patch = True
+
+        if self.save_stac:
+            with open(f"local/{rec['id']}.json", "w") as f:
+                f.write(json.dumps(rec))
+
+        if self.dry_run:
+            self.publog.info("Dry-run mode: Not publishing")
+            return True
 
         tc = EGITransactionClient(
             self.config['stac_config'],
@@ -972,12 +1076,26 @@ class ESGNetcdfAssembler:
             self.dry_run,
             self.save_stac
         )
+        if self.allow_push:
+            # Patch request
+            if patch:
+                if rec:
+                    success = tc.json_patch(rec['collection'], rec['id'], rec['patch'])
+                else:
+                    self.publog.info(f"Skipped publication - {rec['id']} - no changes")
+                    return True
+            else:
+                success = tc.publish(rec['collection'], rec)
 
-        success = tc.publish(rec, publisher_label='esgvoc_publisher', local_cache='local')
-        if success:
-            self.publog.info(f"Successful publication - {rec['id']}")
+            if success:
+                self.publog.info(f"Successful {'update' if patch else 'publication'} - {rec['id']}")
+                return True
+            else:
+                self.publog.info('Publication unsuccessful')
+                return False
         else:
-            self.publog.info('Publication unsuccessful')
+            self.publog.info('Publication blocked - see errors above')
+            return False
 
 if __name__ == '__main__':
 

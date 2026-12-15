@@ -2,7 +2,7 @@ from esgcet.util.args import PublisherArgs
 import os
 import sys
 import esgcet.util.logger as logger
-from esgcet.vocab import ESGNetcdfAssembler
+from esgcet.stac import ESGSTACAssembler
 import glob
 
 log = logger.ESGPubLogger()
@@ -40,18 +40,25 @@ def main():
             f'{map[0]} not a valid map input - '
             'acceptable values are mapfile, text file, directory')
 
-    for mf in maps:
-        print(f'Using map file: {map}')
-        ea = ESGNetcdfAssembler(
-            mf,
-            pub.cfg,
-            save_stac=pub.save_stac,
-            dry_run=pub.dry_run,
-            verbose=pub.verbose,
-            silent=pub.silent,
-            jsonfile=pub.json)
+    for x, mf in enumerate(maps):
+        print(f'Using map file: {mf} ({x+1}/{len(maps)})')
 
-        ea.publish_stac_record()
+        try:
+            ea = ESGSTACAssembler(
+                mf,
+                pub.cfg,
+                save_stac=pub.save_stac,
+                dry_run=pub.dry_run,
+                verbose=pub.verbose,
+                silent=pub.silent,
+                jsonfile=pub.json)
+
+            status = ea.publish_stac_record()
+
+        except Exception as e:
+            raise e
+            print(f"Failed with error - {e}")
+            x=input('Proceed >> ')
 
 
 if __name__ == "__main__":

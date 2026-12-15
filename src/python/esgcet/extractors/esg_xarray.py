@@ -1,9 +1,19 @@
 import cftime
 import numpy as np
-import xnetcdf
+import xarray
 
-def get_geo(
-        xnet_obj: xnetcdf.Dataset, 
+def get_geo(url: str, engine: str, **kwargs):
+    """
+    Wrapper to handle xnetcdf interaction"""
+    with xarray.Dataset(url, engine=engine) as ds:
+        return process_geo(ds, **kwargs)
+
+def get_attrs(url: str, engine: str):
+    with xarray.Dataset(url, engine=engine) as ds:
+        return ds.attrs
+
+def process_geo(
+        xarr_obj: xarray.Dataset, 
         log, 
         lat_label: str = 'latitude',
         lon_label: str = 'longitude') -> None:
@@ -15,25 +25,26 @@ def get_geo(
     - height units/top/bottom
     - start/end datetime
     """
+
     geo_units = []
 
     # Check for axes
-    if not hasattr(xnet_obj, 'dimensions'):
+    if not hasattr(xarr_obj, 'dimensions'):
         log.warning("No axes extracted from data files")
         return
 
     record = {}
 
-    axes = xnet_obj.variables
+    axes = xarr_obj.variables
     if lat_label in axes:
-        lat = xnet_obj[lat_label]
+        lat = xarr_obj[lat_label]
 
         geo_units.append(lat.attrs.get("units"))
         record["north_degrees"] = np.max(lat)
         record["south_degrees"] = np.min(lat)
 
     if lon_label in axes:
-        lon = xnet_obj[lon_label]
+        lon = xarr_obj[lon_label]
         geo_units.append(lon.attrs["units"])
         record["east_degrees"] = np.max(lon)
         record["west_degrees"] = np.min(lon)
@@ -42,7 +53,7 @@ def get_geo(
         record["geo_units"] = geo_units
 
     if "plev" in axes:
-        plev = xnet_obj["plev"]
+        plev = xarr_obj["plev"]
         record["height_units"]  = plev.attrs["units"]
         record["height_top"]    = np.max(plev)
         record["height_bottom"] = np.min(plev)
@@ -51,7 +62,7 @@ def get_geo(
     if "time" not in axes:
         return record
     
-    time   = xnet_obj["time"]
+    time   = xarr_obj["time"]
     time_units = time.attrs["units"]
     if not isinstance(time_units, str):
         log.warning(f'Unable to extract time info - unknown type "{time_units}"')

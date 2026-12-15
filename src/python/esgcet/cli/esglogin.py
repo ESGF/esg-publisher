@@ -5,7 +5,7 @@ import esgcet.util.logger as logger
 
 import esgcet.util.args as pub_args
 import esgcet.util.logger as logger
-from esgcet.stac.stac_client import getTransactionClient
+from esgcet.auth import getTransactionClient
 
 log = logger.ESGPubLogger()
 publog = log.return_logger("esglogin")
@@ -48,4 +48,4 @@ def main():
 
     TransCli = getTransactionClient(args.get("stac_config", {}))
 
-    tc = TransCli(args)
+    tc = TransCli(args['stac_config'])

@@ -101,7 +101,7 @@ class OAuthDeviceFlowPKCE:
         Returns:
             str: Scope string.
         """
-        response = requests.get(scope_endpoint).json()
+        response = requests.get(scope_endpoint, timeout=120).json()
         return response["scope"]
 
     def _generate_code_verifier(self) -> str:
@@ -218,6 +218,7 @@ class OAuthDeviceFlowPKCE:
             if self.client_secret:
                 payload["client_secret"] = self.client_secret
 
+            print(payload)
             response = requests.post(self.token_endpoint, data=payload)
 
             if response.status_code == 200:
@@ -281,7 +282,10 @@ class OAuthDeviceFlowPKCE:
         if self.client_secret:
             payload["client_secret"] = self.client_secret
 
+        print(payload)
+        print(auth)
         response = requests.post(self.token_endpoint, data=payload, auth=auth)
+        print(response.json())
         response.raise_for_status()
         token_data = response.json()
 
