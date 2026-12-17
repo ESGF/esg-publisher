@@ -283,6 +283,11 @@ class TestESGSTACConverter:
         import esgvoc.api as ev
         monkeypatch.setattr(ev, "get_term_in_collection", mock_get_term)
 
+        # Don't depend on which esgvoc project databases are installed (CI
+        # does not install cmip6plus), so stub the schema version lookup.
+        from esgcet.stac import stac_converter
+        monkeypatch.setattr(stac_converter.jsg, "get_schema_version", lambda ns: "v1.0.0")
+
         cmip6_dataset_doc["project"] = project
         converter = ESGSTACConverter(
             {"stac_api": "https://esgf-stac.llnl.gov/api", "cmip6_variable_remap": True}
