@@ -16,7 +16,9 @@ v5.5.5
 
 * **Improvements**:
 
-  * **EGI Check-in Authentication**: Shortened the requested scope by using a template for data node permissions (PR #378, thanks to @rhysrevans3).
+  * **EGI Check-in Authentication**: Shortened the requested scope by using a template for data node permissions (PR #378, thanks to Rhys Evans). The STAC endpoint now comes from ``stac_config``; if it is not set, the East discovery endpoint (``https://discovery.east.esgf.io``) is used. Tokens are stored per data node in the ``token_storage_file``, and the STAC API override is removed (PR #382).
+
+  * **Kerchunk Migration Parallelism**: The ESGF 1.5 to STAC migration generates kerchunk references in parallel across datasets, consolidates reference generation shared by migration and publishing, and logs query results to DuckDB. A data node mapping configuration (``data_node_config.py``) maps node names to hostnames and local paths. Adds a unit test for the kerchunk processing (PR #366, thanks to Min Xu).
 
   * **Logging**: ``ESGSTACConverter`` accepts ``silent`` and ``verbose`` options and uses the configured publisher logger; removed a duplicate logger initialization (PR #374).
 
