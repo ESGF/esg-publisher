@@ -16,6 +16,11 @@ import esgvoc.api as ev
 
 log = logger.ESGPubLogger()
 
+# Namespaces (also esgvoc project ids) eligible for variable units/CF standard
+# name remapping. CMIP7 is excluded: compliance checking already enforces
+# correct names there.
+VARIABLE_REMAP_NAMESPACES = ("cmip6", "cmip6plus", "cordex-cmip6")
+
 class ESGSTACItem:
     """
     Container class for the item with Methods to add Assets
@@ -120,12 +125,10 @@ class ESGSTACConverter:
         self.publog = log.return_logger("ESGSTACConverter", silent, verbose)
 
 
-    def get_cmip6_variable(self, variable_id: str, plus=False) -> dict[str, str | None]:
-        """Return units and CF standard name for a CMIP6 variable."""
-        plustr = "plus" if plus else ""
+    def get_variable_metadata(self, project_id: str, variable_id: str) -> dict[str, str | None]:
+        """Return units and CF standard name for a variable from the esgvoc project vocabulary."""
         term = ev.get_term_in_collection(
-
-            project_id=f"cmip6{plustr}",
+            project_id=project_id,
             collection_id="variable_id",
             term_id=variable_id.strip().lower(),
         )
@@ -321,21 +324,21 @@ class ESGSTACConverter:
             elif v is not None:
                 properties[nk] = v
 
-        if self.remap and "cmip6" in namespace:
+        if self.remap and namespace in VARIABLE_REMAP_NAMESPACES:
             variable_id = dataset_doc.get("variable_id")
             if variable_id:
-                cmip6_variable_info = self.get_cmip6_variable(variable_id, plus="plus" in namespace)
-                if cmip6_variable_info:
+                variable_info = self.get_variable_metadata(namespace, variable_id)
+                if variable_info:
                     # Only add properties if values are not None
-                    units = cmip6_variable_info.get("units")
-                    cf_name = cmip6_variable_info.get("cf_standard_name")
+                    units = variable_info.get("units")
+                    cf_name = variable_info.get("cf_standard_name")
                     if units:
-                        properties["cmip6:variable_units"] = units
+                        properties[f"{namespace}:variable_units"] = units
                     if cf_name:
-                        properties["cmip6:variable_cf_standard_name"] = cf_name
-                    self.publog.debug(f"Remapped CMIP6 variable metadata for {variable_id}  {cmip6_variable_info}")
+                        properties[f"{namespace}:variable_cf_standard_name"] = cf_name
+                    self.publog.debug(f"Remapped {namespace} variable metadata for {variable_id}  {variable_info}")
                 else:
-                    self.publog.warning(f"CMIP6 variable {variable_id} not found in esgvoc")
+                    self.publog.warning(f"{namespace} variable {variable_id} not found in esgvoc")
             else:
                 self.publog.warning("No variable ID")
 

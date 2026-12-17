@@ -244,15 +244,17 @@ If you've already generated reference files outside the publishing workflow, you
 
 For more information: `Kerchunk <https://fsspec.github.io/kerchunk/>`_, `VirtualiZarr <https://virtualizarr.readthedocs.io/>`_, `Zarr <https://zarr.readthedocs.io/>`_
 
-CMIP6 Variable Metadata Remapping
-----------------------------------
+Variable Metadata Remapping
+---------------------------
 
-The publisher can optionally enrich STAC items with standardized CMIP6 variable metadata from the esgvoc vocabulary service. This is useful when NetCDF file metadata is incomplete or needs to be validated against the official CMIP6 controlled vocabulary.
+The publisher can optionally enrich STAC items with standardized variable metadata from the esgvoc vocabulary service. This is useful when NetCDF file metadata is incomplete or needs to be validated against the official controlled vocabulary.
+
+Supported projects: ``CMIP6``, ``CMIP6Plus`` and ``CORDEX-CMIP6``. CMIP7 is not remapped, because compliance checking already enforces correct variable metadata. The property prefix and the esgvoc vocabulary follow the item's project (for example ``cordex-cmip6:variable_units``).
 
 What Gets Added
 ^^^^^^^^^^^^^^^
 
-When enabled, the following properties are added to STAC items for CMIP6 datasets:
+When enabled, the following properties are added to STAC items for supported datasets (shown here with the ``cmip6:`` prefix):
 
 * ``cmip6:variable_units`` - Physical units from the CMIP6 vocabulary (e.g., "Pa", "K", "kg m-2 s-1")
 * ``cmip6:variable_cf_standard_name`` - CF standard name from the CMIP6 vocabulary (e.g., "air_pressure_at_mean_sea_level")
@@ -283,7 +285,7 @@ Once configured, remapping happens automatically during normal publishing:
 
 The publisher will:
 
-1. Process CMIP6 datasets normally
+1. Process datasets normally
 2. For each dataset, query the esgvoc API for the variable metadata
 3. Add the standardized properties to the STAC item if found
 4. Log a debug message on success or warning if variable not found

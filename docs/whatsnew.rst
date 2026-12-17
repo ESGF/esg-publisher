@@ -1,6 +1,30 @@
 Release Notes
 =============
 
+v5.5.5
+------
+
+* **New Features**:
+
+  * **Variable Metadata Remapping**: Optional ``cmip6_variable_remap: true`` setting in ``stac_config`` adds ``<project>:variable_units`` and ``<project>:variable_cf_standard_name`` properties to STAC items, taken from the esgvoc vocabulary. Supported for CMIP6, CMIP6Plus and CORDEX-CMIP6; CMIP7 is not remapped because compliance checking already enforces correct names. Disabled by default. See the ``esgpublish`` documentation.
+
+* **Bug Fixes**:
+
+  * **STAC Access Property**: The ``access`` property of STAC items now lists only currently supported access methods (Globus, HTTPServer). Fixes a migration issue where legacy dataset records carried unsupported methods (GridFTP, OPENDAP) into generated STAC items (PR #376).
+
+  * **PID Publishing**: Projects without a configured PID prefix no longer fail; PID generation is skipped and the dataset record is left without a ``pid``.
+
+* **Improvements**:
+
+  * **EGI Check-in Authentication**: Shortened the requested scope by using a template for data node permissions (PR #378, thanks to @rhysrevans3).
+
+  * **Logging**: ``ESGSTACConverter`` accepts ``silent`` and ``verbose`` options and uses the configured publisher logger; removed a duplicate logger initialization (PR #374).
+
+* **Code Quality**:
+
+  * Removed unused ``auth``/``cert`` variables in Globus unpublish.
+  * Added NetCDF test fixture utilities (``scripts/reduce_netcdf_fixture.py``, ``environment-netcdf.yml``).
+
 v5.5.4
 ------
 
@@ -19,8 +43,6 @@ v5.5.4
   * **Globus URL Encoding**: Fixed URL encoding for all dataset files, not just the last one. Ensures proper handling of special characters in filenames (PR #363).
 
   * **ESGUpdateSTAC Logging**: Fixed missing logger initialization that caused ``AttributeError`` when logging warnings. Added proper ``self.publog`` initialization (PR #368).
-
-  * **STAC Access Property**: Fixed access property in STAC items to only include currently supported access methods (Globus, HTTPServer). Addresses migration issue where legacy dataset records contained unsupported methods (GridFTP, OPENDAP) that should not appear in generated STAC items (PR #376).
 
   * **Test Suite Stability**: Marked known failing tests as ``xfail`` to prevent CI failures while preserving the tests for future fixes. Tests now pass: 106 passed, 4 skipped, 3 xfailed, 7 xpassed (PR #368).
 
