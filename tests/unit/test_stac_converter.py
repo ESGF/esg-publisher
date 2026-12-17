@@ -208,6 +208,16 @@ class TestESGSTACConverter:
         assert asset["alternate:name"] == "esgf-node.ornl.gov"
         assert asset["protocol"] == "https"
 
+    def test_convert_access_has_no_duplicates(self, stac_config, cmip6_dataset_doc, cmip6_file_doc, globus_file_doc):
+        """The access list must be unique (STAC schema: uniqueItems)."""
+        dataset = cmip6_dataset_doc.copy()
+        dataset["access"] = ["Globus", "HTTPServer"]
+
+        converter = ESGSTACConverter(stac_config)
+        item = converter.convert2stac([dataset, globus_file_doc, cmip6_file_doc])
+
+        assert item["properties"]["access"] == ["Globus", "HTTPServer"]
+
     def test_convert_globus_asset(self, stac_config, cmip6_dataset_doc, globus_file_doc):
         """Test Globus asset creation."""
         # Modify dataset to only have Globus access
