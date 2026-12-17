@@ -164,6 +164,7 @@ class ESGSTACConverter:
         access_vals = []
 
         if "Globus" in dataset_doc.get("access"):
+            access_vals.append("Globus")
             for doc in json_data:
                 if doc.get("type") == "File":
                     urls = doc.get("url")
@@ -358,6 +359,7 @@ class ESGSTACConverter:
             self.publog.error(f"Collection {namespace} not configured")
             return None
 
+        properties["access"] = access_vals
         item = {
             "type": "Feature",
             "stac_version": "1.1.0",
@@ -410,6 +412,7 @@ class ESGSTACConverter:
             "properties": properties,
             "assets": assets,
         }
+
 
         if "citation_url" in dataset_doc:
             item["links"].append(self.citation_link_d(dataset_doc["citation_url"]))
