@@ -139,10 +139,14 @@ class OAuthDeviceFlowPKCE:
         try:
             with open(self.refresh_file, "r", encoding="utf-8") as f:
                 tokens = json.load(f)
-                return tokens[self.data_node]
 
         except (json.decoder.JSONDecodeError, FileNotFoundError):
             return {}
+
+        # Files written before per-node storage are flat token dicts, and a new
+        # data node has no entry yet; both mean "no token for this node".
+        entry = tokens.get(self.data_node) if isinstance(tokens, dict) else None
+        return entry if isinstance(entry, dict) else {}
 
     def _save_token(self) -> None:
         """
