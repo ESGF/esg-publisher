@@ -191,8 +191,7 @@ class ESGSTACConverter:
                                 }
                             }
                     break
-            access_vals.append("Globus")
-                
+
         size = 0
         if "HTTPServer" in dataset_doc.get("access"):
             access_vals.append("HTTPServer")
