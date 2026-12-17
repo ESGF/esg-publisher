@@ -1,6 +1,13 @@
 Release Notes
 =============
 
+v5.5.6
+------
+
+* **Bug Fixes**:
+
+  * **STAC Access Property**: Fixed a duplicate ``Globus`` entry in the ``access`` property of STAC items for datasets with Globus access. The list is now unique as the STAC schema requires; items previously failed validation (PR #388).
+
 v5.5.5
 ------
 
