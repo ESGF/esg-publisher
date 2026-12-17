@@ -48,6 +48,25 @@ The script runs these steps in order:
 Read the generated notes at step 8 before answering `yes`. Answering `N` stops
 before anything is pushed, and prints the manual commands.
 
+**Where the tag lands.** Step 9 creates the tag on whatever `HEAD` is when it
+runs. That is `main`, after the merge, so the tag points at the merge commit,
+which includes the version bump from step 3. Do not switch branches or run
+other git commands in the repo while the script is running. In v5.5.6 a
+checkout during the run left the tag on the notes commit, whose
+`pyproject.toml` still said `5.5.5`.
+
+**Running from a script or an agent.** `conda run` does not pass stdin to the
+script, so piped answers (`printf 'y\nyes\n' | ...`) never reach the prompts
+and the script exits at the first one. Put the env's `bin` directory first on
+`PATH` and call bash directly:
+
+```bash
+printf 'y\nyes\n' | PATH=$HOME/conda/envs/testpub/bin:$PATH bash ./scripts/release.sh 5.5.6
+```
+
+Rehearse the release in a throwaway clone with a local bare repo as `origin`
+before running it for real. This is how the script was checked for v5.5.6.
+
 ## Known behaviour to be aware of
 
 - **Version bump is committed before tests run (step 3).** If the tests fail at step 4, the bump commit is already on `integration`. It is harmless if you fix the tests and rerun, but it is still a local commit to clean up if you abandon the release.
@@ -103,11 +122,28 @@ This happened in v5.5.5. A stash was applied onto the working tree and conflicte
 
 ### Stopped after the tag was pushed
 
-Do not delete or recreate the tag without checking the remote. Verify the commit it points to:
+Check the commit the tag points to before doing anything else. The `^{}` line is
+the commit; the plain line is the tag object, and the two hashes differ:
 
 ```bash
-git ls-remote origin 'refs/tags/v5.5.5^{}'      # the ^{} line is the commit; the plain line is the tag object
+git ls-remote origin 'refs/tags/v5.5.6' 'refs/tags/v5.5.6^{}'
+git show <commit>:pyproject.toml | grep -m1 '^version'
 ```
+
+If the commit does not have the release version in `pyproject.toml`, the tag is
+wrong. Check PyPI before changing it: if the publish run failed with
+`400 File already exists`, nothing was published for that version.
+
+To move a wrong tag onto the bumped commit on `main` (this was done for v5.5.6):
+
+```bash
+git push origin :refs/tags/v5.5.6                     # delete the remote tag
+git tag -a v5.5.6 <bumped-main-commit> -F <message-file>
+git push origin v5.5.6
+```
+
+Then confirm the publish workflow runs on the new commit and that PyPI serves
+the version. Deleting a public tag is not easy to undo, so get agreement first.
 
 ## Verifying a release
 
@@ -116,6 +152,14 @@ git ls-remote origin 'refs/tags/v5.5.5^{}'      # the ^{} line is the commit; th
 - The GitHub Release has the expected notes.
 - `pip install esgcet==X.Y.Z` installs and `esgpublish --version` reports the new version.
 - Conda-forge bot PR appears within about 24–48 hours (see `scripts/conda-forge-release.md`).
+
+## Lessons from v5.5.6
+
+- A tag must point at the bumped commit on `main`. The first v5.5.6 tag pointed at the notes commit on `integration` (version 5.5.5), so the publish build tried to upload 5.5.5, which already existed on PyPI, and was rejected with `400 File already exists`.
+- Do not change branches while `release.sh` is running. The tag goes wherever `HEAD` is at step 9.
+- `conda run` does not forward stdin. Use the env's `bin` on `PATH` for scripted answers.
+- A version that already exists on PyPI cannot be re-uploaded. If a release fails at upload, check the version before retagging.
+- Verify the publish run and the GitHub release after the tag push, not only the script's "Release initiated" line.
 
 ## Lessons from v5.5.5
 
