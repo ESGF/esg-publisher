@@ -31,10 +31,10 @@ jobs:
         run: |
           mkdir gh-pages
           touch gh-pages/.nojekyll
-          pushd docs/source/
+          pushd docs/
           uv run sphinx-build -b html . _build
           popd
-          cp -r docs/source/_build/* gh-pages/
+          cp -r docs/_build/* gh-pages/
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
