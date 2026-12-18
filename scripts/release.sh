@@ -133,6 +133,14 @@ success "Release notes saved to $RELEASE_NOTES_FILE"
 cat "$RELEASE_NOTES_FILE"
 echo
 
+# Step 7b: The docs build reads its version from pyproject.toml, so the version
+# the docs will show must be the one being released.
+DOCS_VERSION=$(git show main:pyproject.toml | grep -m1 'version = ' | cut -d'"' -f2)
+if [ "$DOCS_VERSION" != "$VERSION" ]; then
+    error "Docs version on main is ${DOCS_VERSION}, not ${VERSION}. Docs would show the wrong version."
+fi
+success "Docs version on main: ${DOCS_VERSION}"
+
 # Step 8: Confirm before pushing
 warning "Ready to release v${VERSION}. This will:"
 echo "  1. Push main to origin"
@@ -150,14 +158,34 @@ if [ "$CONFIRM" != "yes" ]; then
     exit 0
 fi
 
-# Step 9: Push main
-info "Pushing main to origin..."
-git push origin main
-success "Pushed main"
+# Step 9: Verify the release commit and tag BEFORE pushing anything.
+# Tag the commit explicitly (not HEAD) so a checkout cannot move it, and refuse
+# to continue if the commit's pyproject.toml does not carry the release version
+# or if the tag already exists locally or on origin. Checking first means a
+# refusal leaves the remote untouched.
+RELEASE_COMMIT=$(git rev-parse main)
+COMMIT_VERSION=$(git show "${RELEASE_COMMIT}:pyproject.toml" | grep -m1 'version = ' | cut -d'"' -f2)
+if [ "$COMMIT_VERSION" != "$VERSION" ]; then
+    error "Refusing to release: main (${RELEASE_COMMIT:0:8}) has pyproject.toml version ${COMMIT_VERSION}, not ${VERSION}"
+fi
+if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
+    error "Tag v${VERSION} already exists locally. Delete it or pick another version before releasing."
+fi
+if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null 2>&1; then
+    error "Tag v${VERSION} already exists on origin. Delete it or pick another version before releasing."
+fi
+success "Release commit ${RELEASE_COMMIT:0:8} is version ${COMMIT_VERSION}; tag v${VERSION} is free"
 
-# Step 10: Create annotated tag
-info "Creating tag v${VERSION}..."
-git tag -a "v${VERSION}" -F "$RELEASE_NOTES_FILE"
+# Step 10: Push main and integration. Integration carries the version bump from
+# step 3, so push it too; otherwise origin/integration keeps the old version.
+info "Pushing main and integration to origin..."
+git push origin main
+git push origin integration
+success "Pushed main and integration"
+
+# Step 11: Create the annotated tag on the verified commit.
+info "Creating tag v${VERSION} on ${RELEASE_COMMIT:0:8}..."
+git tag -a "v${VERSION}" "$RELEASE_COMMIT" -F "$RELEASE_NOTES_FILE"
 success "Created tag v${VERSION}"
 
 # Step 11: Push tag (triggers GitHub Actions for PyPI and Release)
