@@ -9,6 +9,11 @@ from typing import Any
 import requests
 from requests.auth import HTTPBasicAuth
 
+import socket
+import requests
+import urllib3.util.connection
+
+urllib3.util.connection.allowed_gai_family = lambda: socket.AF_INET
 
 @dataclass
 class EGIConf:

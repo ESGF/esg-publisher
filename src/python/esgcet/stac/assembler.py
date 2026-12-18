@@ -3,7 +3,7 @@ import esgvoc.api as ev
 from esgcet.extractors import esg_xnet
 
 from esgcet.util.mapfile import ESGPubMapConv
-from esgcet.auth import EGITransactionClient
+from esgcet.stac.stac_client import EGITransactionClient
 from datetime import datetime
 import json
 import yaml

@@ -1,5 +1,19 @@
 import requests
 from datetime import datetime, timezone
+import yaml
+
+from esgcet.util import logger
+
+from esgf_core_utils.models.aggregation_assets import (
+    ASSET_AGG_DESCRIPTIONS,
+    ASSET_AGG_MIMETYPES,
+    ASSET_AGG_PROTOCOLS,
+    AGGREGATED_ASSETS
+)
+
+from esgcet.util.get_size_remote_file import get_size
+
+log = logger.ESGPubLogger()
 
 class ESGSTACItem:
     """
@@ -34,41 +48,6 @@ class ESGSTACItem:
         resp = requests.get(f'{self.stac_api}/collections/{self.collection}/items/{self.item_id}')
         return str(resp.status_code) == "200"
 
-
-    def add_aggregate(self, aggtype, url, site):
-        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-        value = {
-            "href": url,
-            "type": f"application/{aggtype}",
-            "role": ["data", "virtual"],
-            "description": "Kerchunk reference file for virtual aggregation",
-            "alternate:name": site,
-            "created": now,
-            "updated": now,
-            "protocol": "kerchunk",
-        }
-
-        if "reference_file" in self.stac_item.get("assets", {}):
-            path = f"/assets/reference_file/alternate/{site}"
-        else:
-            path = f"/assets/reference_file"
-        #    value["file:size"] =
-        operations = [{
-                    "op": "add",
-                    "path": path,
-                    "value": value
-                    }]
-
-        return operations
-
-    def add_asset(self):
-        """
-        Add an asset to an existing STAC item
-
-        - If asset already exists, can have the option of adding a replica instead automatically?
-        """
-        pass
-
     def add_link(self, href: str, type: str, rel: str, title: str | None = None):
         """
         Add a link to an item.
@@ -85,6 +64,106 @@ class ESGSTACItem:
         if title is not None:
             op['value']['title'] = title
         return [op]
+        
+    def remove_aggregate(self, aggtypes: str | list | None = None, site: str | None = None) -> list:
+
+        if aggtypes is None:
+            aggtypes = list(ASSET_AGG_DESCRIPTIONS.keys())
+
+        if not isinstance(aggtypes, list):
+            aggtypes = [aggtypes]
+
+        path = None
+
+        located = False
+        for aggtype in aggtypes:
+            if aggtype not in self.stac_item.get("assets", {}):
+                continue
+
+            if located:
+                raise ValueError(
+                    'Unable to remove unspecified aggregation assets where '
+                    'multiple assets are present.'
+                )
+            
+            located = True
+            if site in self.stac_item["assets"][aggtype].get("alternate", {}):
+                path = f"/assets/{aggtype}/alternate/{site}"
+            else:
+                path = f"/assets/{aggtype}"
+
+        if path is not None:
+            return [{
+                "op": "remove",
+                "path": path
+            }]
+        return []
+
+    def add_aggregate(self, aggtype: str, url: str, site: str) -> list:
+
+        existing_template = self.stac_item.get('assets',{}).get(aggtype,{})
+
+        if aggtype not in AGGREGATED_ASSETS:
+            raise ValueError(
+                f'Asset label "{aggtype}" not supported - must be one of: '
+                f'{", ".join(AGGREGATED_ASSETS)}'
+            )
+
+        description = ASSET_AGG_DESCRIPTIONS.get(
+            aggtype,"Kerchunk reference file for virtual aggregation")
+
+        aggmime = ASSET_AGG_MIMETYPES.get(
+            aggtype,'kerchunk')
+
+
+        # Sets the protocol to use for the url
+        for protocol in ASSET_AGG_PROTOCOLS:
+            if protocol in url:
+                break
+
+        # Override for kerchunk parquet stores
+        if aggtype == 'kerchunk' and 'parq' in url:
+            protocol = 'kerchunk'
+
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        value = {
+            "href": url,
+            "type": aggmime,
+            "roles": ["virtual"],
+            "description": description,
+            "alternate:name": site,
+            "created": existing_template.get('created',None) or now,
+            "updated": now,
+            "protocol": protocol,
+        }
+
+        # Determine what to do about alternate assets if the asset is already there?
+        
+        # if aggtype in self.stac_item.get("assets", {}):
+        #     path = f"/assets/{aggtype}/alternate/{site}"
+        # else:
+        #     path = f"/assets/{aggtype}"
+        path = f"/assets/{aggtype}"
+
+        size = get_size(url)
+        if size is not None:
+            value["file:size"] = size
+
+        ops = [{
+            "op": "add",
+            "path": path,
+            "value": value
+        }]
+
+        if not any('aggregated_assets' in ext
+            for ext in self.stac_item.get('stac_extensions',[])):
+            ops.append({
+                "op":"add",
+                "path":"/stac_extensions/-",
+                "value":"https://esgf.github.io/stac-transaction-api/aggregated_assets/v1.0.0/schema.json"
+            })
+
+        return ops
 
     def remove_asset(self, asset_id: str, rep_datanode: str | None = None) -> list:
         """
@@ -102,72 +181,42 @@ class ESGSTACItem:
             'path': f'/assets/{asset_id}'
         }]
 
-    def add_replica(
-            self, 
-            rep_datanode: str, 
-            template: str, 
-            prefix: str, 
-            replicas: dict[str,dict],
-            rep_globus: str | None = None) -> list:
-        
+    def add_replica(self, rep_datanode, template, prefix, rep_globus=""):
         assets = self.stac_item.get("assets", {})
         operations = []
-        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-        # Specify replicas or replicate all to new node
-        replicas = replicas or {n: {} for n in assets.keys()}
-
-        # Replicate across multiple assets
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")        
         for name, asset in assets.items():
 
-            # Only replicate specified entries
-            if name not in replicas:
+            if name == "reference_file" or name in AGGREGATED_ASSETS:
                 continue
 
-            # Only replicate to new datanode if existing item is not already at that node
             if asset.get("alternate:name") == rep_datanode:
                 continue
 
-            # Only replicate if not already replicated to the new datanode
             if rep_datanode in asset.get("alternate", {}):
                 continue
 
-            rep_path = asset.get("file:local_path")
+            replica_asset = {
+                "description": asset.get("description"),
+                "type": asset.get("type"),
+                "roles": asset.get("roles", []),
+                "alternate:name": rep_datanode,
+                "created": asset.get("created"),
+                "updated": now,
+            }
+            rep_path = "TEST/PATH"
+            rep_path = asset.get("file:local_path", rep_path)
 
             if name == "globus":
-                if rep_globus is None:
-                    self.publog.warning(
-                        'Globus "origin_id" not provided, skipping replicating globus asset'
-                    )
+                if not rep_globus:
                     continue
-
-                replicas[name]["href"] = (
+                replica_asset["href"] = (
                     f"https://app.globus.org/file-manager?"
                     f"origin_id={rep_globus}&origin_path=/{prefix}/{rep_path}"
                 )
 
-            if 'href' not in replicas[name]:
-                if asset.get("type") == "application/netcdf":
-                    replicas[name]["href"] = template.format(prefix, rep_path)
-                else:
-                    replicas[name]['href'] = asset.get('href').replace(asset['alternate:name'],rep_datanode)
-
-                self.publog.warning(
-                    'New replica href not user-defined, will use: ' + \
-                    replicas[name]['href']
-                )
-
-            # Replicated asset 
-            replica_asset = {
-                "alternate:name": rep_datanode,
-                "href": replicas[name]['href'],
-                "description": asset.get("description"),
-                "type": asset.get("type"),
-                "roles": asset.get("roles", []),
-                "created": asset.get("created"),
-                "updated": now,
-            }
-
+            elif asset.get("type") == "application/netcdf":
+                replica_asset["href"] = template.format(prefix, rep_path)
             op = {
                 "op": "add",
                 "path": f"/assets/{name}/alternate/{rep_datanode}",

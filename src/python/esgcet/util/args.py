@@ -20,7 +20,6 @@ def load_config(config_path):
     except IOError:
         publog.error("Could not open file, please provide correct path to yaml config file.")
         quit(1)
-
     with config_file as fd:
         conf = yaml.load(fd, Loader=yaml.SafeLoader)
     return conf

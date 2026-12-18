@@ -6,8 +6,8 @@ from pathlib import Path
 
 import esgcet.util.logger as logger
 from esgcet.util.args import load_config
-from esgcet.stac.stac_client import getTransactionClient
-from esgcet.stac.item import ESGSTACItem
+from esgcet.auth import getTransactionClient
+from esgcet.stac import ESGSTACItem
 
 log = logger.ESGPubLogger()
 publog = log.return_logger("esgstacpub")
@@ -64,6 +64,18 @@ def get_args():
         help="ID of the dataset to add the asset (aggregate or files)",
         default=None,
     )
+    parser.add_argument(
+        "--pub-rec",
+        dest="json_data",
+        default=None,
+        help="JSON file output from esgpidcitepub or esgmkpubrec.",
+    )
+    parser.add_argument(
+        "--replica-hrefs",
+        dest="replica_hrefs",
+        default=None,
+        help="YAML file describing hrefs of specific assets to replicate if needed.",
+    )
     pub = parser.parse_args()
 
     return pub
@@ -99,14 +111,17 @@ def run():
 
     config = load_config(a.cfg)
 
+    if a.replica_hrefs:
+        replica_hrefs = load_config(a.replica_hrefs)
+
     if not a.dataset_id:
         publog.error(
             "Dataset ID not specified - adding STAC Asset requires existing Item"
         )
         return
 
-    silent  = get_from_cfg_or_cli(a.silent, config.get('silent'))
-    verbose = get_from_cfg_or_cli(a.verbose, config.get('verbose'))
+    silent  = get_from_cfg_or_cli(config.get('silent'), a.silent)
+    verbose = get_from_cfg_or_cli(config.get('verbose'), a.verbose)
 
     config["verbose"] = verbose
     config["silent"] = silent
@@ -120,9 +135,9 @@ def run():
         site = config["data_node"]
 
     # Location prefix or agg_url
-    if (not a.rep_prefix) and (not a.agg):
+    if (not a.rep_prefix) and (not a.agg) and (not a.replica_hrefs):
         publog.info(
-            "Neither replica file location prefix nor aggregation type set.  Nothing to do, exiting..."
+            "Neither replica information nor aggregation type set.  Nothing to do, exiting..."
         )
         return
 
@@ -136,7 +151,8 @@ def run():
         return
 
     # Check whether this needs improving
-    stac_item = ESGSTACItem(item_id=a.dataset_id, collection=collection, stac_api=stac_api)
+    stac_item = ESGSTACItem(item_id=a.dataset_id, collection=collection, 
+                            stac_api=stac_api, verbose=verbose, silent=silent)
 
     if not stac_item.exists:
         publog.error(
@@ -146,7 +162,7 @@ def run():
 
     stac_ops = []
     client = getTransactionClient(config["stac_config"])
-    tc = client(config)
+    tc = client(config['stac_config'])
 
     # Adding asset by PATCH operation - may require multiple operations in one go.
     if a.agg:
@@ -157,8 +173,9 @@ def run():
             new_json_data = json.load(f)
         asset_op = stac_item.add_asset(new_json_data, site)
         stac_ops += asset_op
-    elif a.rep_prefix:
-        replica_op = stac_item.add_replica(a.rep_datanode, ...)
+    elif a.rep_prefix or a.rep_datanode:
+        replica_op = stac_item.add_replica(a.rep_datanode, template='https://{}/{}', 
+                                           prefix=a.rep_prefix, specify_replicas=replica_hrefs)
         stac_ops += replica_op
 
         # Adding a replica
