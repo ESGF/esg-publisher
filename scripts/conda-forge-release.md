@@ -93,7 +93,6 @@ git remote add upstream https://github.com/conda-forge/esgcet-feedstock
 Edit `recipe/meta.yaml`:
 
 ```yaml
-#{% set version = "5.5.2" %}  # ← Update this
 
 package:
   name: esgcet
