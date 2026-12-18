@@ -42,14 +42,20 @@ The script runs these steps in order:
 5. Checks out `main`, pulls `origin/main`, and merges `integration` into it.
 6. Runs the test suite again on `main`.
 7. Writes `RELEASE_NOTES_<version>.md` from the `whatsnew.rst` section.
+7b. Checks that the version on `main` matches the release. The docs build reads its version from `pyproject.toml`, so a mismatch would publish docs showing the wrong version.
 8. Prints the notes and asks `Proceed with release? (yes/N)`.
-9. On `yes`: pushes `main`, creates the annotated tag, and pushes the tag. The tag push triggers PyPI publishing and the GitHub Release.
+9. Verifies the release commit on `main` has the release version in `pyproject.toml`, and that the tag does not already exist locally or on origin. Refuses before anything is pushed.
+10. Pushes `main` and `integration`. Pushing `integration` carries the version bump to the branch, so `origin/integration` matches the docs.
+11. Creates the annotated tag on the verified `main` commit, and pushes it. The tag push triggers PyPI publishing and the GitHub Release.
+
+Steps 7b, 9, 10 and 11 are from PR #389. Until that merges, `release.sh` on
+`integration` still tags `HEAD` and does not push `integration`. Check which
+version of the script you have before relying on these steps.
 
 Read the generated notes at step 8 before answering `yes`. Answering `N` stops
 before anything is pushed, and prints the manual commands.
 
-**Where the tag lands.** Step 9 creates the tag on whatever `HEAD` is when it
-runs. That is `main`, after the merge, so the tag points at the merge commit,
+**Where the tag lands.** On the pre-#389 script, the tag step uses whatever `HEAD` is when it runs. That is `main`, after the merge, so the tag points at the merge commit,
 which includes the version bump from step 3. Do not switch branches or run
 other git commands in the repo while the script is running. In v5.5.6 a
 checkout during the run left the tag on the notes commit, whose
@@ -155,8 +161,13 @@ the version. Deleting a public tag is not easy to undo, so get agreement first.
 
 ## Lessons from v5.5.6
 
+- **The docs show what the tag contains, not what is on `main`.** Read the Docs builds `stable` from the newest tag, and reads the version from `pyproject.toml` at that commit. The v5.5.6 tag first pointed at a commit that said 5.5.5, so the stable docs said 5.5.5 until the tag was moved. Check the tagged commit's version, not just `main`.
+- **Read the Docs does not always pick up a new tag automatically.** After pushing the tag, check the project's Versions page (or `GET /api/v3/projects/<slug>/versions/`). If `vX.Y.Z` is missing, sync versions. Then activate it. `stable` moves on its own once the new tag is active.
+- **Read the Docs API needs a token for writes.** Keep it in a file under `$HOME` with `600` permissions, not in the repo or on the command line. Reads work without one.
+- **Check `main` and `latest` as well as `stable`.** `main` tracks the `main` branch, so it shows the bump as soon as `main` is pushed. `latest` is a separate, inactive branch alias and needs activating to show anything.
+
 - A tag must point at the bumped commit on `main`. The first v5.5.6 tag pointed at the notes commit on `integration` (version 5.5.5), so the publish build tried to upload 5.5.5, which already existed on PyPI, and was rejected with `400 File already exists`.
-- Do not change branches while `release.sh` is running. The tag goes wherever `HEAD` is at step 9.
+- Do not change branches while `release.sh` is running. On the pre-#389 script the tag goes wherever `HEAD` is when it is created.
 - `conda run` does not forward stdin. Use the env's `bin` on `PATH` for scripted answers.
 - A version that already exists on PyPI cannot be re-uploaded. If a release fails at upload, check the version before retagging.
 - Verify the publish run and the GitHub release after the tag push, not only the script's "Release initiated" line.
