@@ -3,6 +3,7 @@ import esgvoc.api as ev
 from esgcet.extractors import esg_xnet
 
 from esgcet.util.mapfile import ESGPubMapConv
+#from esgcet.kerchunk_process import configure_kerchunk
 from esgcet.stac.stac_client import EGITransactionClient
 from datetime import datetime
 import json
@@ -670,6 +671,14 @@ class ESGSTACAssembler:
         dataset_pid = 'hdl:'+str(self.pid_prefix)+'/'+str(ds_uuid)
 
         return dataset_pid
+
+    def kerchunk_generate(self) -> None:
+        """
+        Generate kerchunk aggregations using local module setup"""
+
+        # Run kerchunk process
+        raise NotImplementedError
+        #k_url = configure_kerchunk()
 
     def get_stac_collections(self) -> list:
         """
