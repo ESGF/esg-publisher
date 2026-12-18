@@ -26,6 +26,7 @@ jobs:
       - name: Install dependencies
         run: |
           uv sync
+          pip install sphinx sphinx-rtd-theme
 
       - name: Build documentation
         run: |
