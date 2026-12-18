@@ -6,8 +6,7 @@ from pathlib import Path
 
 import esgcet.util.logger as logger
 from esgcet.util.args import load_config
-from esgcet.auth import getTransactionClient
-from esgcet.stac import ESGSTACItem
+from esgcet.stac import ESGSTACItem, getTransactionClient
 
 log = logger.ESGPubLogger()
 publog = log.return_logger("esgstacpub")
