@@ -1,5 +1,8 @@
 name: Sphinx build
 
+permissions:
+  contents: write
+
 on:
   # Push/Pull for main branch.
   push:
@@ -45,7 +48,6 @@ jobs:
 
       # Deploys to the gh-pages branch if the commit was made to main
       - name: Deploy documentation
-        if: ${{ github.event_name == 'push' }}
         uses: JamesIves/github-pages-deploy-action@4.1.4
         with:
           branch: gh-pages
